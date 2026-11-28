@@ -90,7 +90,7 @@ PY2
 python3 "$S/plan.py" check "$J/plan.json" >/dev/null || fail "revise 계획 검사"
 ROUT=$(env -u OPENAI_API_KEY python3 "$S/gen_images.py" "$J/plan.json" --revise)
 echo "$ROUT" | grep -q "장면1 걸어오기.*(고치기): 참고 5장" && echo "$ROUT" | grep -q "합계 2장" && pass "고치기 모드: revise_from 장면만, 기준 사진+참고" || { echo "$ROUT"; fail "고치기 모드"; }
-python3 -c "import json,sys;b=json.load(open(sys.argv[1]))['built']['scene1']['revise_prompt'];assert b.startswith('Use the first image as the base photo') and 'fewer background people' in b" "$J/plan.json" || fail "revise_prompt"
+python3 -c "import json,sys;b=json.load(open(sys.argv[1]))['built']['scene1']['revise_prompt'];assert b.startswith('Use the first image as the base photo') and 'fewer background people' in b and 'never in any pocket' in b" "$J/plan.json" || fail "revise_prompt"
 
 # 4) 보드: 가짜 결과 이미지로 후보·확정
 for n in 1 2 3 4; do for k in 1 2; do

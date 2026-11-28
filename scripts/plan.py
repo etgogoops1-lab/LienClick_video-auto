@@ -201,6 +201,7 @@ def build_prompts(plan: dict, rules: dict) -> dict:
             ph["closeup_frame"] if s.get("closeup") else "",
             ph["logo_space"] if s["role"] == rules["scene_roles"][-1] else "",
             acc,
+            ph["image_hands"],
             ph["crowd"].format(n=s.get("background_people", 4)),
             ph["integration"],
             s.get("light_en", ""),
@@ -228,7 +229,7 @@ def build_prompts(plan: dict, rules: dict) -> dict:
                 f"She wears the exact {plan['product']['description_en']} from the product reference photos; styled with {s['outfit_en']}.",
                 ph["closeup_frame"] if s.get("closeup") else "",
                 ph["logo_space"] if s["role"] == rules["scene_roles"][-1] else "",
-                acc, ph["crowd"].format(n=s.get("background_people", 4)), ph["integration"], s.get("light_en", ""),
+                acc, ph["image_hands"], ph["crowd"].format(n=s.get("background_people", 4)), ph["integration"], s.get("light_en", ""),
                 ph["style"],
             ]).replace("  ", " ").strip()
         if s.get("end_frame"):

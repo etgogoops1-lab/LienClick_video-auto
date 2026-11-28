@@ -308,7 +308,21 @@ def gemini_model(rules: dict) -> tuple[str | None, str]:
         return (int(m.group(1)), int(m.group(2) or 0), "preview" not in n, -len(n)) if m else (-1,)
     pros = sorted((n for n in names if re.match(r"gemini-\d+(\.\d+)?-pro", n) and "tts" not in n
                    and "image" not in n), key=ver, reverse=True)
+    global GEMINI_FALLBACK
+    GEMINI_FALLBACK = newest_flash(names)
     return (pros[0], "ok") if pros else (None, "Gemini pro 모델을 찾지 못했습니다")
+
+
+GEMINI_FALLBACK: str | None = None
+
+
+def newest_flash(names: list[str]) -> str | None:
+    """pro가 혼잡(503)할 때 쓸 가장 새 flash 모델(lite·tts·image 제외)."""
+    def v(n: str) -> tuple:
+        m = re.fullmatch(r"gemini-(\d+)(?:\.(\d+))?-flash(-preview)?", n)
+        return (int(m.group(1)), int(m.group(2) or 0), m.group(3) is None) if m else (-1,)
+    fl = sorted((n for n in names if v(n)[0] >= 0), key=v, reverse=True)
+    return fl[0] if fl else None
 
 
 def gemini_body(rules: dict, prompt: str, refs: list[tuple[str, Path]], video: Path) -> dict:
@@ -333,6 +347,11 @@ def gemini_body(rules: dict, prompt: str, refs: list[tuple[str, Path]], video: P
 def call_gemini(model: str, body: dict) -> tuple[dict | None, dict | None, str]:
     url = f"{GEMINI_BASE}/v1beta/models/{model}:generateContent"
     code, resp = post_json(url, gemini_headers(), body)
+    if code == 503 and GEMINI_FALLBACK and GEMINI_FALLBACK != model:
+        # pro가 계속 혼잡하면 가장 새 flash로 한 번 더 한다(결과의 model에 실제 쓴 모델을 남긴다)
+        print(f"  Gemini {model} 혼잡(503) → {GEMINI_FALLBACK}로 다시")
+        rv, usage, status = call_gemini(GEMINI_FALLBACK, body)
+        return rv, usage, (f"ok(대체 {GEMINI_FALLBACK})" if status == "ok" else status)
     err = json.dumps(resp, ensure_ascii=False) if code == 400 else ""
     if "video_metadata" in err or "mediaResolution" in err or "media_resolution" in err:
         for part in body["contents"][0]["parts"]:  # fps·해상도 지정을 못 받는 모델이면 빼고 다시
@@ -404,7 +423,7 @@ def merge(job: Path, kind: str = "frames") -> Path:
         cells, flagged, votes = [], [], []
         for who in ("gpt", "gemini"):
             r = res[who]
-            if not r or r.get("status") != "ok":
+            if not r or not str(r.get("status", "")).startswith("ok"):
                 cells.append("실패: " + (r or {}).get("status", "결과 없음")[:40] if r else "안 함")
                 continue
             rv = r["review"]
@@ -425,9 +444,10 @@ def merge(job: Path, kind: str = "frames") -> Path:
         lines.append(f"| {t} | {cv} | {cells[0]} | {cells[1]} | {', '.join(f'{x}초' for x in times) or '-'} | {concl} |")
         for who in ("gpt", "gemini"):
             r = res[who]
-            if r and r.get("status") == "ok":
+            if r and str(r.get("status", "")).startswith("ok"):
                 rv = r["review"]
-                detail.append(f"\n### {t} · {who.upper()} ({r.get('model')}) — {rv['verdict']}\n{rv['summary']}")
+                used = r["status"][3:-1] if r["status"].startswith("ok(") else r.get("model")
+                detail.append(f"\n### {t} · {who.upper()} ({used}) — {rv['verdict']}\n{rv['summary']}")
                 for i in sorted(rv["issues"], key=lambda x: x["time_s"]):
                     detail.append(f"- {i['time_s']:.1f}초 [{i['severity']}·{i['category']}] {i['description']}")
         # 두 검수자가 비슷한 시각(±1초)에 같은 종류를 지적하면 따로 표시
