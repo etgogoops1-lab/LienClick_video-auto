@@ -13,7 +13,7 @@ apt-get install -y fonts-nanum
 pip install -r requirements.txt
 python3 scripts/check_env.py
 ```
-`OPENAI_API_KEY`는 클라우드 환경 설정에 넣는다. 스크립트는 있는지만 보고 값은 출력하지 않는다.
+OpenAI 키는 클라우드 환경 설정의 **네트워크 비밀값**(api.openai.com, 헤더 Authorization, 접두어 Bearer)에 넣는다. 프록시가 요청에 키를 넣어 주므로 환경변수는 없어도 된다. 스크립트는 키가 통하는지만 확인하고 값은 출력하지 않는다.
 
 ## 순서
 ```bash

@@ -7,7 +7,7 @@
   "scene_roles": ["걸어오기", "뒤돌아보기", "디테일", "해질녘"],
 
   "image": {
-    "endpoint": "https://api.openai.com/v1/images/edits",
+    "endpoint_path": "/v1/images/edits",
     "model": "gpt-image-2.6-sunburst",
     "size": "1152x2048",
     "quality": "high",

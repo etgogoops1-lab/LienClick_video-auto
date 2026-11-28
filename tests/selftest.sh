@@ -65,8 +65,8 @@ PY
 # 3) 이미지 생성: 승인 없으면 호출하지 않음
 OUT=$(env -u OPENAI_API_KEY python3 "$S/gen_images.py" "$J/plan.json")
 echo "$OUT" | grep -q "합계 8장" && echo "$OUT" | grep -q -- "--approve" && pass "gen_images 기본은 계획만(8장, 호출 없음)" || fail "gen_images 계획 출력"
-if env -u OPENAI_API_KEY python3 "$S/gen_images.py" "$J/plan.json" --approve >/dev/null 2>"$J/key.txt"; then fail "키 없이 승인 실행이 진행됨"; fi
-grep -q "OPENAI_API_KEY를 넣어 주세요" "$J/key.txt" && pass "키 없으면 한 줄 요청 후 멈춤" || fail "키 안내"
+if env -u OPENAI_API_KEY LC_OPENAI_BASE=https://127.0.0.1:9 python3 "$S/gen_images.py" "$J/plan.json" --approve >/dev/null 2>"$J/key.txt"; then fail "OpenAI에 닿지 않는데 승인 실행이 진행됨"; fi
+grep -q "OpenAI 연결 실패" "$J/key.txt" && pass "OpenAI 확인 실패 시 생성 전에 멈춤" || fail "키 확인"
 
 # 4) 보드: 가짜 결과 이미지로 후보·확정
 for n in 1 2 3 4; do for k in 1 2; do

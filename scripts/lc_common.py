@@ -47,8 +47,33 @@ def die(msg: str, code: int = 1) -> None:
     sys.exit(code)
 
 
-def has_openai_key() -> bool:
-    return bool(os.environ.get("OPENAI_API_KEY", "").strip())
+OPENAI_BASE = os.environ.get("LC_OPENAI_BASE", "https://api.openai.com")
+KEY_MISSING_MSG = "환경 설정에 OPENAI_API_KEY를 넣어 주세요"
+
+
+def openai_headers() -> dict:
+    """OpenAI 인증 헤더. 클라우드 환경의 '네트워크 비밀값'에 키를 저장하면 프록시가
+    Authorization 헤더를 실제 키로 바꿔 넣으므로, 환경변수가 없을 때는 자리표시 값을 보낸다.
+    환경변수 OPENAI_API_KEY가 있으면 그것을 쓴다. 어느 쪽이든 값은 출력하지 않는다."""
+    key = os.environ.get("OPENAI_API_KEY", "").strip() or "proxy-injected"
+    return {"Authorization": f"Bearer {key}"}
+
+
+def openai_ready(model: str | None = None) -> tuple[bool, str]:
+    """키가 실제로 통하는지 /v1/models로 확인한다(비용 없음)."""
+    import requests
+    try:
+        r = requests.get(f"{OPENAI_BASE}/v1/models", headers=openai_headers(), timeout=30)
+    except Exception as e:
+        return False, f"OpenAI 연결 실패: {type(e).__name__}"
+    if r.status_code in (401, 403):
+        return False, KEY_MISSING_MSG + f" (HTTP {r.status_code})"
+    if r.status_code != 200:
+        return False, f"OpenAI HTTP {r.status_code}"
+    ids = {m.get("id") for m in r.json().get("data", [])}
+    if model and model not in ids:
+        return False, f"키는 통하지만 모델 목록에 {model}이 없습니다(계정 권한 확인 필요)"
+    return True, "연결됨" + (f", {model} 사용 가능" if model else "")
 
 
 def find_font() -> str | None:

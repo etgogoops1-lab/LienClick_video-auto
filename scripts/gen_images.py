@@ -10,14 +10,13 @@
 
 이미 만든 장면은 건너뛴다(중복 비용 방지). 다시 만들려면 --force.
 결과: images/scene{N}_v{K}.png, images/scene{N}_end_v{K}.png, images/log.json(실제 usage와 비용)
-키는 환경변수 OPENAI_API_KEY에서 읽기만 하고 출력하지 않는다.
+키는 클라우드 환경의 네트워크 비밀값(프록시가 넣음) 또는 환경변수 OPENAI_API_KEY를 쓰고, 값은 출력하지 않는다.
 """
 from __future__ import annotations
 
 import argparse
 import base64
 import datetime as dt
-import os
 import sys
 import time
 from pathlib import Path
@@ -48,10 +47,10 @@ def call_edit(rules: dict, prompt: str, images: list[Path], n: int) -> dict:
              for p in images]
     data = {"model": cfg["model"], "prompt": prompt, "size": cfg["size"],
             "quality": cfg["quality"], "n": str(n)}
-    headers = {"Authorization": f"Bearer {os.environ['OPENAI_API_KEY']}"}
+    headers = lc.openai_headers()
     try:
         for attempt in range(2):
-            r = requests.post(cfg["endpoint"], headers=headers, data=data, files=files, timeout=900)
+            r = requests.post(lc.OPENAI_BASE + cfg["endpoint_path"], headers=headers, data=data, files=files, timeout=900)
             if r.status_code in (429, 503) and attempt == 0:
                 print(f"  서버 혼잡({r.status_code}), 30초 뒤 한 번만 다시 시도")
                 time.sleep(30)
@@ -150,8 +149,9 @@ def main() -> int:
     if not a.approve:
         print("계획만 보여 줬습니다. 대표님 승인 뒤 --approve 를 붙여 실행하세요.")
         return 0
-    if not lc.has_openai_key():
-        lc.die("환경 설정에 OPENAI_API_KEY를 넣어 주세요")
+    ok, msg = lc.openai_ready(rules["image"]["model"])
+    if not ok:
+        lc.die(msg)
 
     for label, prompt, refs, outs in jobs_to_run:
         print(f"생성 중: {label} ...", flush=True)
