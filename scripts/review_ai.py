@@ -44,6 +44,9 @@ GEMINI_BASE = os.environ.get("LC_GEMINI_BASE", "https://generativelanguage.googl
 GEMINI_KEY_MSG = ("Gemini 키가 통하지 않습니다. 환경 설정 → 네트워크 비밀값에서 "
                   "generativelanguage.googleapis.com 키의 헤더를 x-goog-api-key(접두어 없음)로 해 주세요")
 
+GEMINI_BILLING_MSG = ("Gemini 키가 무료 등급이라 pro 모델 한도가 0입니다. Google AI Studio에서 이 키의 프로젝트에 "
+                      "결제를 연결해 주세요(무료 등급은 보낸 사진·영상을 Google이 제품 개선에 쓸 수 있어 쓰지 않습니다)")
+
 CATEGORIES = ["얼굴 불일치", "상품 불일치", "얼굴 깨짐", "손·손가락", "몸·옷 뚫림", "옷 모양 변함", "배경 깨짐", "물체 생김·사라짐",
               "튐·끊김·멈춤", "화질·번짐", "이상한 글자", "기타"]
 VERDICTS = ["오류 없음", "오류 있음", "확인필요"]
@@ -292,6 +295,8 @@ def call_gemini(model: str, body: dict) -> tuple[dict | None, dict | None, str]:
         msg = (resp.get("error") or {}).get("message") if isinstance(resp.get("error"), dict) else resp.get("error")
         if code in (401, 403):
             return None, None, GEMINI_KEY_MSG + f" (HTTP {code})"
+        if code == 429 and "free_tier" in str(msg):
+            return None, None, GEMINI_BILLING_MSG
         return None, None, f"HTTP {code}: {str(msg)[:300]}"
     try:
         text = "".join(p.get("text", "") for p in resp["candidates"][0]["content"]["parts"])
