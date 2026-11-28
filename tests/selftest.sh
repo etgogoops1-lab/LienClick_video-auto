@@ -63,7 +63,7 @@ print("PASS 영상 프롬프트에 손·주머니·클로즈업·구름 규칙 �
 PY
 
 # 3) 이미지 생성: 승인 없으면 호출하지 않음
-OUT=$(env -u OPENAI_API_KEY python3 "$S/gen_images.py" "$J/plan.json")
+OUT=$(env -u OPENAI_API_KEY LC_OPENAI_OFFLINE=1 python3 "$S/gen_images.py" "$J/plan.json")
 echo "$OUT" | grep -q "합계 8장" && echo "$OUT" | grep -q -- "--approve" && pass "gen_images 기본은 계획만(8장, 호출 없음)" || fail "gen_images 계획 출력"
 if env -u OPENAI_API_KEY LC_OPENAI_BASE=https://127.0.0.1:9 python3 "$S/gen_images.py" "$J/plan.json" --approve >/dev/null 2>"$J/key.txt"; then fail "OpenAI에 닿지 않는데 승인 실행이 진행됨"; fi
 grep -q "OpenAI 연결 실패" "$J/key.txt" && pass "OpenAI 확인 실패 시 생성 전에 멈춤" || fail "키 확인"
