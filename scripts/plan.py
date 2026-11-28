@@ -94,7 +94,7 @@ def check_plan(plan: dict, job: Path, rules: dict) -> tuple[list[str], list[str]
     for s in scenes:
         if not s.get("place"):
             continue
-        hits = lc.place_conflicts(s["place"], rules)
+        hits = lc.place_conflicts(s["place"], rules, plan["product"].get("code"))
         if hits and not s.get("reuse_ok"):
             errs.append(f"장면{s['no']} 장소 '{s['place']}'가 이전 영상과 겹칩니다: " + "; ".join(hits)
                         + " (대표님이 허락했으면 reuse_ok에 사유를 적는다)")

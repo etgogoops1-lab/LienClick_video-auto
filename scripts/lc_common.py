@@ -140,13 +140,15 @@ def _place_tokens(name: str) -> set[str]:
     return {t for t in toks if len(t) >= 2 and t not in _PLACE_STOP}
 
 
-def place_conflicts(place: str, rules: dict | None = None) -> list[str]:
+def place_conflicts(place: str, rules: dict | None = None, exclude_code: str | None = None) -> list[str]:
     """이미 쓴 장소와 핵심 낱말(벚꽃, 한강, 호수 등)이 겹치면 겹친 기록을 돌려준다.
     낱말 일부가 겹쳐도 잡는다(석촌호수 ↔ 호수)."""
     rules = rules or load_rules()
     mine = _place_tokens(place)
     hits = []
     for rec in rules["used_places"]:
+        if exclude_code and rec.get("code") == exclude_code:
+            continue  # 같은 상품의 기록(다시 편집할 때)은 겹침으로 보지 않는다
         for used in rec["places"]:
             common = {a for a in mine for b in _place_tokens(used) if a in b or b in a}
             if common:
