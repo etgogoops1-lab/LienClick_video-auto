@@ -51,6 +51,31 @@
     "logo_zone_top_ratio": 0.30
   },
 
+  "review": {
+    "_설명": "영상 독립 검수(scripts/review_ai.py). GPT·Gemini는 생성 오류와 모델 얼굴·상품 대조를 본다(장소·동작·자막 등 계획 대조는 Claude). 2026-11-28 대표님 지시",
+    "logo_scene_role": "해질녘",
+    "gpt": {
+      "model": "gpt-6.2-astra",
+      "_model_note": "2026-11-28 /v1/models에 있음. OpenAI가 '전문 작업용 최상위, 시각 추론 강화'로 소개",
+      "frame_max_side": 1280,
+      "ref_max_side": 1024,
+      "price_usd_per_1m_tokens": {"input": 8.0, "output": 40.0, "_출처": "OpenAI GPT-6.2 Astra 발표(2026-11-28 검색)"},
+      "estimate_usd_per_clip": 0.18,
+      "estimate_usd_per_final": 0.45,
+      "_estimate_note": "2026-11-28 실측: 8초 클립 프레임 9장(참고 없음) = 입력 약 1.1만 토큰 $0.10. 참고 사진 5장을 더해 클립당 약 $0.15~0.18로 잡음"
+    },
+    "gemini": {
+      "model": "auto",
+      "_model_note": "auto = 목록에서 가장 새 gemini-N-pro. 키 헤더는 x-goog-api-key",
+      "video_max_side": 1280,
+      "video_fps": 2,
+      "ref_max_side": 1024,
+      "estimate_usd_per_clip": 0.05,
+      "estimate_usd_per_final": 0.15,
+      "_estimate_note": "Gemini 단가 미확인(추정). 실제 토큰은 log.json에 남긴다"
+    }
+  },
+
   "prompt_phrases": {
     "person": "The same Korean woman from the model reference photos (keep her exact face, eye shape, nose, lips and hairstyle). She is in her 40s, 165 cm tall with a slim, balanced figure (about 56 kg), natural adult proportions.",
     "style": "Urban elegance, premium magazine editorial look, natural skin texture, realistic. No text, no logos, no watermark.",

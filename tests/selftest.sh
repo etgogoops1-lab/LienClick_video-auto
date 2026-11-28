@@ -110,4 +110,48 @@ PY
 ffmpeg -v error -y -f lavfi -i "sine=frequency=440:duration=20" -ac 2 "$J/refs/short.m4a"
 if python3 "$S/edit.py" "$J" --music "$J/refs/short.m4a" 2>/dev/null; then fail "짧은 음악 통과"; fi
 pass "32초보다 짧은 음악 거부"
+
+# 7) 독립 검수(GPT·Gemini): 승인 없으면 호출 안 함, 보낼 내용 확인, 키 실패 기록, 표 합치기
+ROUT=$(python3 "$S/review_ai.py" "$J")
+echo "$ROUT" | grep -q -- "--approve" && pass "review_ai 기본은 추정만(호출 없음)" || fail "review_ai 추정"
+python3 "$S/review_ai.py" "$J" --dry-run >/dev/null
+python3 - "$J/frames/AI검수" <<'PY' || exit 1
+import json, sys
+d = sys.argv[1]
+g = json.load(open(f"{d}/scene3_gpt_payload.json", encoding="utf-8"))
+m = json.load(open(f"{d}/scene3_gemini_payload.json", encoding="utf-8"))
+assert g["media_parts"] == 4 + 9, g["media_parts"]          # 참고 4장(모델 2·상품 2) + 1초 프레임 9장
+assert m["media_parts"] == 4 + 1, m["media_parts"]          # 참고 4장 + 영상 1개
+assert "Claude" not in g["prompt"] and "다른 검수자의 의견은 없다" in g["prompt"]
+assert "얼굴 불일치" in g["prompt"] and "상품 불일치" in g["prompt"] and "옷 모양이 프레임 사이에 바뀌는 것" in g["prompt"]
+assert "시험 와이드 슬랙스" not in g["prompt"] and "정원 카페" not in g["prompt"]   # 계획 내용은 안 보냄
+print("PASS 독립 검수 자료: 모델·상품 참고 사진 + GPT 프레임 9장 / Gemini 영상, 계획 내용·Claude 판정은 안 보냄")
+PY
+LC_GEMINI_BASE=https://127.0.0.1:9 python3 "$S/review_ai.py" "$J" --clip scene2 --only gemini --approve >/dev/null
+grep -q "연결 실패" "$J/frames/AI검수/scene2_gemini.json" && pass "Gemini에 못 닿으면 실패로 기록하고 계속" || fail "Gemini 실패 기록"
+python3 - "$J" <<'PY' || exit 1
+import json, sys
+from pathlib import Path
+j = Path(sys.argv[1]); d = j / "frames" / "AI검수"
+ok = lambda v, issues: {"status": "ok", "model": "fake", "review": {"verdict": v, "face_match": 5, "garment_match": 5, "issues": issues, "summary": "시험"}}
+iss = [{"time_s": 3.0, "category": "몸·옷 뚫림", "severity": "심각", "description": "손이 바지를 뚫고 들어감"}]
+json.dump(ok("오류 없음", []), open(d / "scene1_gpt.json", "w")); json.dump(ok("오류 없음", []), open(d / "scene1_gemini.json", "w"))
+json.dump(ok("오류 있음", iss), open(d / "scene2_gpt.json", "w"))
+iss2 = [dict(iss[0], time_s=3.5)]
+json.dump(ok("확인필요", iss2), open(d / "scene3_gemini.json", "w")); json.dump(ok("오류 있음", iss), open(d / "scene3_gpt.json", "w"))
+t = (j / "frames" / "검수표.md").read_text(encoding="utf-8")
+lines = [l[:-3] + " 통과 |" if l.startswith("| scene1.mp4") else l for l in t.splitlines()]
+(j / "frames" / "검수표.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+PY
+python3 "$S/review_ai.py" "$J" --merge >/dev/null
+python3 - "$J/frames/독립검수표.md" <<'PY' || exit 1
+import sys
+t = open(sys.argv[1], encoding="utf-8").read()
+row = {l.split("|")[1].strip(): l for l in t.splitlines() if l.startswith("| scene")}
+assert "통과(Claude 통과, AI 둘 다 오류 없음)" in row["scene1"], row["scene1"]
+assert "재확인 → 오류가 맞으면 재생성 후보" in row["scene2"] and "3초" in row["scene2"], row["scene2"]
+assert "실패" in row["scene2"]
+assert "GPT·Gemini가 함께 지적:** 3초 몸·옷 뚫림" in t, t
+print("PASS 독립검수표: 통과/재확인/실패 표시, 두 AI가 같은 시각·종류를 지적하면 따로 표시")
+PY
 echo "전체 통과"
