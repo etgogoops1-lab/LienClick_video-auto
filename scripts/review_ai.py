@@ -126,7 +126,7 @@ def references(job: Path, plan: dict, target: str) -> list[tuple[str, Path]]:
     return ok
 
 
-def error_prompt(target: str, duration: float, n_frames: int, mode: str) -> str:
+def error_prompt(target: str, duration: float, n_frames: int, mode: str, has_model: bool = True, has_product: bool = True) -> str:
     what = "8초 클립" if target != "final" else f"{duration:.0f}초 최종 영상(8초 장면 4개를 이은 것, 자막·로고 있음)"
     shown = (f"아래는 이 영상을 1초 간격으로 뽑은 프레임 {n_frames}장이다(0초부터 순서대로)." if mode == "frames"
              else "영상 파일을 처음부터 끝까지 본다.")
@@ -148,6 +148,8 @@ def error_prompt(target: str, duration: float, n_frames: int, mode: str) -> str:
         "대조:",
         "- 얼굴: 참고 사진과 다른 사람으로 보이면 '얼굴 불일치'(얼굴이 보이는 프레임만 판단, 클로즈업으로 얼굴이 없으면 face_match 0).",
         "- 상품: 상품의 색·형태·주름·단추 수·주머니·허리·기장이 상품 사진과 다르면 '상품 불일치'.",
+        *([] if has_model else ["- 이번에는 모델 참고 사진이 없다. 얼굴 대조는 하지 말고 face_match는 0."]),
+        *([] if has_product else ["- 이번에는 상품 사진이 없다. 상품 대조는 하지 말고 garment_match는 0."]),
         "",
         "찾을 생성 오류:",
         *[f"- {c}" for c in checks],
@@ -281,15 +283,18 @@ def gemini_body(rules: dict, prompt: str, refs: list[tuple[str, Path]], video: P
                   "video_metadata": {"fps": cfg["video_fps"]}})
     return {"contents": [{"role": "user", "parts": parts}],
             "generationConfig": {"temperature": 0.2, "responseMimeType": "application/json",
+                                 "mediaResolution": cfg.get("media_resolution", "MEDIA_RESOLUTION_HIGH"),
                                  "responseSchema": to_gemini_schema(REVIEW_SCHEMA)}}
 
 
 def call_gemini(model: str, body: dict) -> tuple[dict | None, dict | None, str]:
     url = f"{GEMINI_BASE}/v1beta/models/{model}:generateContent"
     code, resp = post_json(url, gemini_headers(), body)
-    if code == 400 and "video_metadata" in json.dumps(resp, ensure_ascii=False):
-        for part in body["contents"][0]["parts"]:  # fps 지정을 못 받는 모델이면 빼고 다시
+    err = json.dumps(resp, ensure_ascii=False) if code == 400 else ""
+    if "video_metadata" in err or "mediaResolution" in err or "media_resolution" in err:
+        for part in body["contents"][0]["parts"]:  # fps·해상도 지정을 못 받는 모델이면 빼고 다시
             part.pop("video_metadata", None)
+        body["generationConfig"].pop("mediaResolution", None)
         code, resp = post_json(url, gemini_headers(), body)
     if code != 200:
         msg = (resp.get("error") or {}).get("message") if isinstance(resp.get("error"), dict) else resp.get("error")
@@ -464,15 +469,16 @@ def main() -> int:
     for t, clip in targets:
         dur = lc.media_info(clip)["duration"]
         refs = references(job, plan, t)
+        has = (any(d.startswith("모델") for d, _ in refs), any(d.startswith("상품") for d, _ in refs))
         for who in who_list:
             if who == "gpt":
                 frames = frame_list(job, t, clip, 1.0)
-                prompt = error_prompt(t, dur, len(frames), "frames")
+                prompt = error_prompt(t, dur, len(frames), "frames", *has)
                 body = gpt_body(rules, prompt, refs, frames)
                 model = cfg["gpt"]["model"]
             else:
                 video = review_video(clip, cfg["gemini"]["video_max_side"])
-                prompt = error_prompt(t, dur, 0, "video")
+                prompt = error_prompt(t, dur, 0, "video", *has)
                 body = gemini_body(rules, prompt, refs, video)
                 model = gem_model or cfg["gemini"]["model"]
             if a.dry_run:

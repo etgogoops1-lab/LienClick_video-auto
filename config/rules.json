@@ -66,9 +66,10 @@
     },
     "gemini": {
       "model": "auto",
-      "_model_note": "auto = 목록에서 가장 새 gemini-N-pro. 키 헤더는 x-goog-api-key",
+      "_model_note": "auto = 목록에서 가장 새 gemini-N-pro(2026-11-28 gemini-3.1-pro-preview). 키 헤더는 x-goog-api-key, 결제 연결된 프로젝트 필요(무료 등급은 pro 한도 0)",
       "video_max_side": 1280,
       "video_fps": 2,
+      "media_resolution": "MEDIA_RESOLUTION_HIGH",
       "ref_max_side": 1024,
       "estimate_usd_per_clip": 0.05,
       "estimate_usd_per_final": 0.15,
