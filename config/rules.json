@@ -62,6 +62,7 @@
       "price_usd_per_1m_tokens": {"input": 8.0, "output": 40.0, "_출처": "OpenAI GPT-6.2 Astra 발표(2026-11-28 검색)"},
       "estimate_usd_per_clip": 0.18,
       "estimate_usd_per_final": 0.45,
+      "estimate_usd_per_image": 0.04,
       "_estimate_note": "2026-11-28 실측: 8초 클립 프레임 9장(참고 없음) = 입력 약 1.1만 토큰 $0.10. 참고 사진 5장을 더해 클립당 약 $0.15~0.18로 잡음"
     },
     "gemini": {
@@ -73,6 +74,7 @@
       "ref_max_side": 1024,
       "estimate_usd_per_clip": 0.05,
       "estimate_usd_per_final": 0.15,
+      "estimate_usd_per_image": 0.01,
       "_estimate_note": "Gemini 단가 미확인(추정). 실제 토큰은 log.json에 남긴다"
     }
   },

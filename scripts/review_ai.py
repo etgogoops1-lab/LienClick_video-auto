@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""영상 독립 검수: Claude 자체 검수와 따로 GPT와 Gemini에게 같은 자료를 주고 각각 판정을 받는다.
+"""독립 검수(장면 이미지·영상): Claude 자체 검수와 따로 GPT와 Gemini에게 같은 자료를 주고 각각 판정을 받는다.
+
+  python3 scripts/review_ai.py jobs/하의2 --images --approve  # 장면 이미지 후보 전부(images/scene*_v*.png)
+  python3 scripts/review_ai.py jobs/하의2 --images --image scene2_v1 --approve
 
   python3 scripts/review_ai.py jobs/하의2                     # 클립 4개, 비용 추정만(호출 없음)
   python3 scripts/review_ai.py jobs/하의2 --approve           # 클립 4개 검수 실행
@@ -17,7 +20,8 @@ Claude의 판정은 보내지 않는다(독립 검수). 참고 사진 파일 이
 - GPT: frames.py가 만든 1초 간격 프레임(긴 변 1280으로 줄임). 동영상을 직접 받지 않는다.
 - Gemini: 클립을 긴 변 1280으로 다시 인코딩해 영상 그대로 보낸다(초당 fps 장은 rules.json).
 
-결과: frames/AI검수/<대상>_<검수자>.json, frames/AI검수/log.json(사용량·비용),
+이미지 검수 결과: images/AI검수/, images/독립검수표.md (Claude 판정은 images/검수표.md에서 읽는다).
+영상 검수 결과: frames/AI검수/<대상>_<검수자>.json, frames/AI검수/log.json(사용량·비용),
       frames/독립검수표.md(Claude·GPT·Gemini 판정을 나란히, 다시 볼 시각 표시).
 키: OpenAI는 OPENAI_API_KEY 또는 네트워크 비밀값(Authorization). Gemini는 GEMINI_API_KEY 또는
     네트워크 비밀값(x-goog-api-key 헤더). 값은 출력하지 않는다.
@@ -110,7 +114,8 @@ def jpeg_b64(path: Path, max_side: int) -> str:
 
 def references(job: Path, plan: dict, target: str) -> list[tuple[str, Path]]:
     """(설명, 경로). 클립은 그 장면의 참고 사진, 최종 영상은 전 장면의 참고 사진. 없는 파일은 빼고 알린다."""
-    no = int(target[5:]) if target.startswith("scene") and target[5:].isdigit() else None
+    m = re.match(r"scene(\d+)", target)
+    no = int(m.group(1)) if m else None
     scenes = [s for s in plan.get("scenes", []) if no is None or s.get("no") == no]
     def uniq(key: str) -> list[str]:
         out: list[str] = []
@@ -127,6 +132,8 @@ def references(job: Path, plan: dict, target: str) -> list[tuple[str, Path]]:
 
 
 def error_prompt(target: str, duration: float, n_frames: int, mode: str, has_model: bool = True, has_product: bool = True) -> str:
+    if mode == "image":
+        return image_prompt(has_model, has_product)
     what = "8초 클립" if target != "final" else f"{duration:.0f}초 최종 영상(8초 장면 4개를 이은 것, 자막·로고 있음)"
     shown = (f"아래는 이 영상을 1초 간격으로 뽑은 프레임 {n_frames}장이다(0초부터 순서대로)." if mode == "frames"
              else "영상 파일을 처음부터 끝까지 본다.")
@@ -157,6 +164,37 @@ def error_prompt(target: str, duration: float, n_frames: int, mode: str, has_mod
         "심각: 광고에 그대로 쓰면 보는 사람이 알아챌 오류. 보통: 자세히 보면 보이는 오류. 경미: 거의 안 보이는 것.",
         "판정: 심각이나 보통 문제(불일치 포함)가 있으면 '오류 있음', 확실하지 않으면 '확인필요', 없으면 '오류 없음'과 빈 issues.",
         "없는 오류를 만들어 내지 말고, 본 것만 시각(초)과 함께 한국어로 적는다.",
+    ])
+
+
+def image_prompt(has_model: bool, has_product: bool) -> str:
+    """장면 이미지(영상의 시작 장면이 될 정지 이미지) 검수용."""
+    checks = [
+        "얼굴이 일그러지거나 비대칭이 심하거나 눈·이가 이상한 것",
+        "손가락 수가 틀리거나 손 모양이 뭉개진 것, 손이 주머니에 들어가 있거나 옷·몸을 뚫은 것",
+        "옷이 몸과 어색하게 붙거나 찢어지거나 녹은 것, 단추·주름·솔기가 뒤엉킨 것",
+        "팔·다리·몸 비율이 어색한 것, 사람·물체가 녹거나 겹친 것, 배경이 휘거나 깨진 것",
+        "뜻 없는 글자·로고·워터마크, 심한 번짐",
+    ]
+    return "\n".join([
+        "너는 AI가 만든 9:16 세로 패션 광고 장면 이미지의 검수자다. 이 이미지는 영상의 시작 장면으로 쓰인다.",
+        "먼저 [참고] 사진이 나오고 그다음 검수할 이미지 한 장이 나온다.",
+        "할 일은 세 가지다. ① 생성 오류 찾기 ② 얼굴이 모델 참고 사진과 같은 사람인지 ③ 옷(상품)이 상품 사진과 같은지.",
+        "연출·장소·구도의 좋고 나쁨은 판단하지 않는다. 상품이 아닌 다른 옷(코디)은 상품 사진과 달라도 된다.",
+        "다른 검수자의 의견은 없다. 네가 본 것만으로 판단한다.",
+        "",
+        "대조:",
+        "- 얼굴: 참고 사진과 다른 사람으로 보이면 '얼굴 불일치'(얼굴이 화면 밖이면 face_match 0).",
+        "- 상품: 상품의 색·원단 질감·칼라·여밈(단추 수)·소매·커프스·기장·솔기 선이 상품 사진과 다르면 '상품 불일치'.",
+        *([] if has_model else ["- 이번에는 모델 참고 사진이 없다. 얼굴 대조는 하지 말고 face_match는 0."]),
+        *([] if has_product else ["- 이번에는 상품 사진이 없다. 상품 대조는 하지 말고 garment_match는 0."]),
+        "",
+        "찾을 생성 오류:",
+        *[f"- {c}" for c in checks],
+        "",
+        "심각: 광고에 그대로 쓰면 보는 사람이 알아챌 오류. 보통: 자세히 보면 보이는 오류. 경미: 거의 안 보이는 것.",
+        "판정: 심각이나 보통 문제(불일치 포함)가 있으면 '오류 있음', 확실하지 않으면 '확인필요', 없으면 '오류 없음'과 빈 issues.",
+        "time_s는 모두 0으로 적는다. 없는 오류를 만들어 내지 말고, 본 것만 위치(예: 왼손, 칼라 오른쪽)와 함께 한국어로 적는다.",
     ])
 
 
@@ -220,7 +258,8 @@ def gpt_body(rules: dict, prompt: str, refs: list[tuple[str, Path]], frames: lis
         content.append({"type": "input_image", "image_url": "data:image/jpeg;base64," + jpeg_b64(p, cfg["ref_max_side"]),
                         "detail": "high"})
     for p in frames:
-        content.append({"type": "input_text", "text": f"[프레임] {p.stem.lstrip('t')}초"})
+        label = f"[프레임] {p.stem.lstrip('t')}초" if re.fullmatch(r"t\d+", p.stem) else "[검수할 이미지]"
+        content.append({"type": "input_text", "text": label})
         content.append({"type": "input_image", "image_url": "data:image/jpeg;base64," + jpeg_b64(p, cfg["frame_max_side"]),
                         "detail": "high"})
     return {"model": cfg["model"], "input": [{"role": "user", "content": content}],
@@ -278,9 +317,13 @@ def gemini_body(rules: dict, prompt: str, refs: list[tuple[str, Path]], video: P
     for desc, p in refs:
         parts.append({"text": f"[참고] {desc}"})
         parts.append({"inline_data": {"mime_type": "image/jpeg", "data": jpeg_b64(p, cfg["ref_max_side"])}})
-    parts.append({"text": "[검수할 영상]"})
-    parts.append({"inline_data": {"mime_type": "video/mp4", "data": base64.b64encode(video.read_bytes()).decode()},
-                  "video_metadata": {"fps": cfg["video_fps"]}})
+    if video.suffix.lower() == ".mp4":
+        parts.append({"text": "[검수할 영상]"})
+        parts.append({"inline_data": {"mime_type": "video/mp4", "data": base64.b64encode(video.read_bytes()).decode()},
+                      "video_metadata": {"fps": cfg["video_fps"]}})
+    else:
+        parts.append({"text": "[검수할 이미지]"})
+        parts.append({"inline_data": {"mime_type": "image/jpeg", "data": jpeg_b64(video, cfg.get("image_max_side", 2048))}})
     return {"contents": [{"role": "user", "parts": parts}],
             "generationConfig": {"temperature": 0.2, "responseMimeType": "application/json",
                                  "mediaResolution": cfg.get("media_resolution", "MEDIA_RESOLUTION_HIGH"),
@@ -329,25 +372,27 @@ def append_log(rdir: Path, entry: dict) -> None:
 
 # ---- 합치기 -------------------------------------------------------------
 
-def claude_verdicts(job: Path) -> dict[str, str]:
-    """frames/검수표.md의 마지막 칸(판정)을 읽는다. Claude가 직접 채운 값."""
-    p = job / "frames" / "검수표.md"
+def claude_verdicts(job: Path, kind: str = "frames") -> dict[str, str]:
+    """<kind>/검수표.md의 마지막 칸(판정)을 읽는다. Claude가 직접 채운 값."""
+    p = job / kind / "검수표.md"
     out: dict[str, str] = {}
     if not p.is_file():
         return out
     for line in p.read_text(encoding="utf-8").splitlines():
         cells = [c.strip() for c in line.strip().strip("|").split("|")]
-        if cells and re.fullmatch(r"(scene\d+|final)\.mp4", cells[0]) and len(cells) >= 2:
-            out[cells[0][:-4]] = cells[-1] or "(미기입)"
+        if cells and re.fullmatch(r"(scene\d+(_end)?(_v\d+)?|final)\.(mp4|png)", cells[0]) and len(cells) >= 2:
+            out[cells[0].rsplit(".", 1)[0]] = cells[-1] or "(미기입)"
     return out
 
 
-def merge(job: Path) -> Path:
-    rdir = job / "frames" / "AI검수"
-    targets = sorted({p.stem.rsplit("_", 1)[0] for p in rdir.glob("*_*.json") if p.stem != "log"},
+def merge(job: Path, kind: str = "frames") -> Path:
+    rdir = job / kind / "AI검수"
+    targets = sorted({p.stem.rsplit("_", 1)[0] for p in rdir.glob("*_*.json")
+                      if p.stem != "log" and not p.stem.endswith("_payload")},
                      key=lambda t: (t == "final", t))
-    claude = claude_verdicts(job)
-    lines = ["# 독립 검수표 (Claude · GPT · Gemini)", "",
+    claude = claude_verdicts(job, kind)
+    title = "장면 이미지" if kind == "images" else "영상"
+    lines = [f"# {title} 독립 검수표 (Claude · GPT · Gemini)", "",
              f"만든 시각: {datetime.now().strftime('%Y-%m-%d %H:%M')}. 세 검수는 서로의 판정을 보지 않고 따로 했다.", "",
              "| 대상 | Claude | GPT | Gemini | 다시 볼 시각 | 결론 |", "|---|---|---|---|---|---|"]
     detail = []
@@ -396,7 +441,7 @@ def merge(job: Path) -> Path:
               "판정 규칙: GPT·Gemini 중 하나라도 보통 이상 오류를 내거나 Claude가 '재생성'이면 Claude가 그 시각 원본 프레임을 확대해 다시 본다.",
               "오류가 맞으면 재생성 후보로 대표님께 비용과 함께 보고하고, 확인되지 않으면 '이견'으로 보고에 남긴다. AI 판정만으로 자동 재생성하지 않는다.",
               "", "## 검수자별 내용", *detail]
-    out = job / "frames" / "독립검수표.md"
+    out = job / kind / "독립검수표.md"
     out.write_text("\n".join(lines) + "\n", encoding="utf-8")
     return out
 
@@ -412,18 +457,28 @@ def main() -> int:
     p.add_argument("--approve", action="store_true", help="호출 실행(비용 발생). 없으면 추정만")
     p.add_argument("--dry-run", action="store_true", help="보낼 내용 요약만 저장(호출 없음)")
     p.add_argument("--merge", action="store_true", help="이미 받은 결과만 합쳐 표를 만든다")
+    p.add_argument("--images", action="store_true", help="영상 대신 장면 이미지(images/scene*_v*.png)를 검수")
+    p.add_argument("--image", action="append", help="scene2_v1처럼 특정 이미지만(--images와 함께)")
     a = p.parse_args()
     rules = lc.load_rules()
     cfg = rules["review"]
     job = Path(a.job_dir)
-    rdir = job / "frames" / "AI검수"
+    kind = "images" if a.images else "frames"
+    rdir = job / kind / "AI검수"
     rdir.mkdir(parents=True, exist_ok=True)
     if a.merge:
-        print(f"독립검수표: {merge(job)}")
+        print(f"독립검수표: {merge(job, kind)}")
         return 0
     plan = lc.load_json(job / "plan.json")
     targets: list[tuple[str, Path]] = []
-    if a.final is not None:
+    if a.images:
+        names = a.image or sorted(x.stem for x in (job / "images").glob("scene*_v*.png"))
+        for n in names:
+            f = job / "images" / f"{n}.png"
+            if not f.is_file():
+                lc.die(f"이미지가 없습니다: {f}")
+            targets.append((n, f))
+    elif a.final is not None:
         f = Path(a.final) if a.final else next(iter(sorted((job / "out").glob("*_32초.mp4"))), None)
         if not f or not f.is_file():
             lc.die("최종 영상이 없습니다(out/*_32초.mp4)")
@@ -439,15 +494,16 @@ def main() -> int:
         lc.die("검수할 클립이 없습니다(clips/scene1.mp4 ...)")
     who_list = [a.only] if a.only else ["gpt", "gemini"]
 
-    n_clip = sum(t != "final" for t, _ in targets)
-    n_final = len(targets) - n_clip
-    est = {"gpt": cfg["gpt"]["estimate_usd_per_clip"] * n_clip + cfg["gpt"]["estimate_usd_per_final"] * n_final,
-           "gemini": cfg["gemini"]["estimate_usd_per_clip"] * n_clip + cfg["gemini"]["estimate_usd_per_final"] * n_final}
+    n_final = sum(t == "final" for t, _ in targets)
+    n_clip = 0 if a.images else len(targets) - n_final
+    n_img = len(targets) if a.images else 0
+    est = {w: cfg[w]["estimate_usd_per_clip"] * n_clip + cfg[w]["estimate_usd_per_final"] * n_final
+           + cfg[w].get("estimate_usd_per_image", 0.05) * n_img for w in ("gpt", "gemini")}
     print(f"대상 {len(targets)}개({', '.join(t for t, _ in targets)}) · 검수자 {', '.join(who_list)}")
     for w in who_list:
         print(f"  {w}: 예상 약 ${est[w]:.2f} (추정, 실제는 frames/AI검수/log.json)")
     if not (a.approve or a.dry_run):
-        print("추정만 보여 줬습니다. 영상 비용 승인에 묶어 승인받은 뒤 --approve 를 붙여 실행하세요.")
+        print("추정만 보여 줬습니다. 생성 비용 승인에 묶어 승인받은 뒤 --approve 를 붙여 실행하세요.")
         return 0
 
     gem_model = None
@@ -467,18 +523,18 @@ def main() -> int:
             who_list = [w for w in who_list if w != "gpt"]
 
     for t, clip in targets:
-        dur = lc.media_info(clip)["duration"]
+        dur = 0.0 if a.images else lc.media_info(clip)["duration"]
         refs = references(job, plan, t)
         has = (any(d.startswith("모델") for d, _ in refs), any(d.startswith("상품") for d, _ in refs))
         for who in who_list:
             if who == "gpt":
-                frames = frame_list(job, t, clip, 1.0)
-                prompt = error_prompt(t, dur, len(frames), "frames", *has)
+                frames = [clip] if a.images else frame_list(job, t, clip, 1.0)
+                prompt = error_prompt(t, dur, len(frames), "image" if a.images else "frames", *has)
                 body = gpt_body(rules, prompt, refs, frames)
                 model = cfg["gpt"]["model"]
             else:
-                video = review_video(clip, cfg["gemini"]["video_max_side"])
-                prompt = error_prompt(t, dur, 0, "video", *has)
+                video = clip if a.images else review_video(clip, cfg["gemini"]["video_max_side"])
+                prompt = error_prompt(t, dur, 0, "image" if a.images else "video", *has)
                 body = gemini_body(rules, prompt, refs, video)
                 model = gem_model or cfg["gemini"]["model"]
             if a.dry_run:
@@ -491,7 +547,7 @@ def main() -> int:
                 continue
             t0 = time.time()
             review, usage, status = call_gpt(body) if who == "gpt" else call_gemini(model, body)
-            if who == "gemini":
+            if who == "gemini" and not a.images:
                 video.unlink(missing_ok=True)
             usd = gpt_cost(rules, usage) if who == "gpt" else None
             lc.save_json(rdir / f"{t}_{who}.json", {"status": status, "target": t, "model": model,
@@ -502,7 +558,7 @@ def main() -> int:
             v = review["verdict"] if review else "-"
             print(f"{t} · {who}: {status} · 판정 {v}" + (f" · ${usd}" if usd is not None else ""))
     if not a.dry_run:
-        print(f"독립검수표: {merge(job)}")
+        print(f"독립검수표: {merge(job, kind)}")
     return 0
 
 

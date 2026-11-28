@@ -154,4 +154,14 @@ assert "실패" in row["scene2"]
 assert "GPT·Gemini가 함께 지적:** 3초 몸·옷 뚫림" in t, t
 print("PASS 독립검수표: 통과/재확인/실패 표시, 두 AI가 같은 시각·종류를 지적하면 따로 표시")
 PY
+# 8) 장면 이미지 독립 검수: 후보 8장, 이미지 한 장 + 참고 사진
+python3 "$S/review_ai.py" "$J" --images --dry-run >/dev/null
+python3 - "$J/images/AI검수" <<'PY2' || exit 1
+import json, sys, glob
+fs = sorted(glob.glob(f"{sys.argv[1]}/scene*_v*_gpt_payload.json"))
+assert len(fs) == 8, fs
+g = json.load(open(fs[0], encoding="utf-8"))
+assert g["media_parts"] == len(g["refs"]) + 1 and "장면 이미지" in g["prompt"], g
+print("PASS 장면 이미지 독립 검수: 후보 8장, 각각 이미지 1장 + 참고 사진")
+PY2
 echo "전체 통과"
