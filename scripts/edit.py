@@ -59,8 +59,8 @@ def build_filter(n_clips: int, durs: list[float], caps: list[str], cap_ys: list[
         tf = tmp / f"cap{i}.txt"
         tf.write_text(cap, encoding="utf-8")
         draws.append(
-            f"drawtext=fontfile='{fontq}':textfile='{esc_path(tf)}':fontsize=64:fontcolor=white:"
-            f"box=1:boxcolor=black@0.38:boxborderw=26:x=(w-text_w)/2:y=h*{cap_ys[i]:.3f}:"
+            f"drawtext=fontfile='{fontq}':textfile='{esc_path(tf)}':fontsize=54:fontcolor=white:"
+            f"box=1:boxcolor=black@0.28:boxborderw=22:x=(w-text_w)/2:y=h*{cap_ys[i]:.3f}:"
             f"enable='between(t,{t0 + 0.3:.2f},{show_end:.2f})'")
         t0 = t1
     # 엔딩: 위쪽을 살짝 어둡게 해서 은색 로고·글자가 보이게
