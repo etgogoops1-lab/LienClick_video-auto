@@ -47,7 +47,7 @@ rows = [("올림픽공원 장미 정원", "Olympic Park rose garden path", "흰 
         ("남산 둘레길 전망대", "Namsan trail lookout at sunset", "네이비 재킷", "a navy jacket", "turns toward the camera and smiles", "미소", "tree branches sway gently", "봄 나들이 코디 완성")]
 for s, r in zip(d["scenes"], rows):
     s.update(place=r[0], place_en=r[1], outfit=r[2], outfit_en=r[3], motion_en=f"She {r[4]}.",
-             action=r[5], background_motion_en=r[6], caption=r[7],
+             action=r[5], background_motion_en=r[6], caption=r[7], accessories_en="small gold hoop earrings", background_people=3,
              model_refs=["슬랙스_크림_중단발_000도.png", "슬랙스_크림_중단발_030도.png"],
              product_refs=["정면.png", "원단.png"] if s["role"] == "디테일" else ["정면.png", "뒷면.png"])
 json.dump(d, open(p, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
@@ -59,7 +59,9 @@ d = json.load(open(sys.argv[1], encoding="utf-8"))["built"]
 v = d["scene3"]["video_prompt"]; i = d["scene3"]["image_prompt"]
 assert "never go into any pocket" in v and "never cross over the front" in v and "extremely slowly" in v
 assert "outside the frame" in i
-print("PASS 영상 프롬프트에 손·주머니·클로즈업·구름 규칙 포함")
+assert "at most 3" in i and "not a composite" in i and "gold hoop earrings" in i, "배경 인원·조명 맞추기·액세서리"
+assert "nobody new walks into the frame" in v and "accessories stay exactly the same" in v
+print("PASS 영상 프롬프트에 손·주머니·클로즈업·구름 규칙 포함, 이미지에 배경 인원 상한·조명 맞추기·액세서리 포함")
 PY
 
 # 3) 이미지 생성: 승인 없으면 호출하지 않음
@@ -67,6 +69,28 @@ OUT=$(env -u OPENAI_API_KEY LC_OPENAI_OFFLINE=1 python3 "$S/gen_images.py" "$J/p
 echo "$OUT" | grep -q "합계 8장" && echo "$OUT" | grep -q -- "--approve" && pass "gen_images 기본은 계획만(8장, 호출 없음)" || fail "gen_images 계획 출력"
 if env -u OPENAI_API_KEY LC_OPENAI_BASE=https://127.0.0.1:9 python3 "$S/gen_images.py" "$J/plan.json" --approve >/dev/null 2>"$J/key.txt"; then fail "OpenAI에 닿지 않는데 승인 실행이 진행됨"; fi
 grep -q "OpenAI 연결 실패" "$J/key.txt" && pass "OpenAI 확인 실패 시 생성 전에 멈춤" || fail "키 확인"
+
+# 3-1) 배경 인원 상한(10명 미만) 위반은 막고, 확정 이미지 기준 고치기는 기준 사진을 첫 장으로 보냄
+python3 - "$J/plan.json" <<'PY2' || exit 1
+import json, sys
+d = json.load(open(sys.argv[1], encoding="utf-8")); d["scenes"][0]["background_people"] = 12
+json.dump(d, open(sys.argv[1] + ".bad.json", "w", encoding="utf-8"), ensure_ascii=False)
+PY2
+cp "$J/plan.json" "$J/plan.ok.json"; cp "$J/plan.json.bad.json" "$J/plan.json"
+if python3 "$S/plan.py" check "$J/plan.json" > "$J/check_crowd.txt"; then fail "배경 12명이 통과됨"; fi
+grep -q "background_people는 0~9명" "$J/check_crowd.txt" && pass "배경 인원 10명 이상 막음" || fail "배경 인원 검사"
+cp "$J/plan.ok.json" "$J/plan.json"
+mkdir -p "$J/refs/base" && ffmpeg -v error -y -f lavfi -i color=c=gray:s=576x1024 -frames:v 1 "$J/refs/base/scene1.png"
+python3 - "$J/plan.json" <<'PY2' || exit 1
+import json, sys
+d = json.load(open(sys.argv[1], encoding="utf-8"))
+d["scenes"][0].update(revise_from="refs/base/scene1.png", revise_changes_en="fewer background people")
+json.dump(d, open(sys.argv[1], "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+PY2
+python3 "$S/plan.py" check "$J/plan.json" >/dev/null || fail "revise 계획 검사"
+ROUT=$(env -u OPENAI_API_KEY python3 "$S/gen_images.py" "$J/plan.json" --revise)
+echo "$ROUT" | grep -q "장면1 걸어오기.*(고치기): 참고 5장" && echo "$ROUT" | grep -q "합계 2장" && pass "고치기 모드: revise_from 장면만, 기준 사진+참고" || { echo "$ROUT"; fail "고치기 모드"; }
+python3 -c "import json,sys;b=json.load(open(sys.argv[1]))['built']['scene1']['revise_prompt'];assert b.startswith('Use the first image as the base photo') and 'fewer background people' in b" "$J/plan.json" || fail "revise_prompt"
 
 # 4) 보드: 가짜 결과 이미지로 후보·확정
 for n in 1 2 3 4; do for k in 1 2; do

@@ -3,6 +3,8 @@
   "_확인일": "2026-11-28",
 
   "season_default": "봄",
+  "background_people_max": 9,
+  "_background_people_note": "배경 인물은 10명 미만(2026-11-28 대표님: 10명 이상 넘지 마). 장면별 수는 plan의 background_people",
   "scene_count": 4,
   "scene_roles": ["걸어오기", "뒤돌아보기", "디테일", "해질녘"],
 
@@ -87,7 +89,14 @@
     "motion_common": "One simple, slow, natural movement. Realistic natural motion. The camera stays almost fixed or moves very slowly.",
     "hands": "Arms swing naturally at her sides; hands never go into any pocket and never pass through the clothes.",
     "closeup_hands": "Her hands never cross over the front of the garment.",
-    "background": "The background moves gently and naturally: {background_motion}. Clouds stay almost still, drifting extremely slowly."
+    "background": "The background moves gently and naturally: {background_motion}. Clouds stay almost still, drifting extremely slowly.",
+    "integration": "One real photograph taken on location, not a composite: the scene's own light falls on her with the same direction, softness, warmth and contrast as the background; her cast shadow and soft contact shadows under her feet match the other shadows on the ground; she shares the same depth of field, haze and color grading as the background; relaxed natural posture, not a stiff catalog pose. Use the model reference photos only for her face, hair and body, never for their studio lighting or plain backdrop.",
+    "crowd": "Only a few other people in the background: at most {n}, small and in the distance, so the place never looks crowded.",
+    "accessories": "Accessories: {accessories}. They are small and elegant and never cover the collar, the front buttons, the cuffs or the seam details of the garment.",
+    "revise": "Use the first image as the base photo and keep it: the same location, background buildings, trees and objects, layout, camera angle, framing and season. Change only these things: {changes}",
+    "video_integration": "She and the background are one real shot: the scene's light and shadows play over her together with the background.",
+    "video_crowd": "The few background people stay few; nobody new walks into the frame and nobody appears or disappears.",
+    "video_accessories": "Her accessories stay exactly the same throughout."
   },
 
   "banned_words": [

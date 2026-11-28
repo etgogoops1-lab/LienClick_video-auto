@@ -5,6 +5,8 @@
     python3 scripts/gen_images.py jobs/하의2/plan.json
   실제 생성(대표님 승인 뒤에만):
     python3 scripts/gen_images.py jobs/하의2/plan.json --approve [--scenes 1,3]
+  확정 이미지를 기준으로 고치기(배경·구도 유지, plan의 revise_from·revise_changes_en이 있는 장면):
+    python3 scripts/gen_images.py jobs/하의2/plan.json --revise --approve [--scenes 1,4] [--force]
   끝 장면 이미지(단추 풀기·손목 들기 장면만, 고른 시작 이미지를 편집):
     python3 scripts/gen_images.py jobs/하의2/plan.json --end-frame 3 --from jobs/하의2/images/scene3_v2.png --approve
 
@@ -99,6 +101,7 @@ def main() -> int:
     p.add_argument("--approve", action="store_true", help="대표님 승인 뒤에만. 없으면 계획만 보여 준다")
     p.add_argument("--force", action="store_true", help="이미 있는 결과도 다시 만든다(추가 비용)")
     p.add_argument("--end-frame", type=int, help="끝 장면 이미지를 만들 장면 번호")
+    p.add_argument("--revise", action="store_true", help="revise_from 이미지를 기준으로 고친다(배경·구도 유지)")
     p.add_argument("--from", dest="src", help="--end-frame에 쓸 고른 시작 이미지")
     a = p.parse_args()
 
@@ -136,7 +139,17 @@ def main() -> int:
                 continue
             refs = [job / "refs" / "model" / Path(r).name for r in s["model_refs"]] + \
                    [job / "refs" / "product" / Path(r).name for r in s["product_refs"]]
-            jobs_to_run.append((f"장면{s['no']} {s['role']}·{s['place']}", built[f"scene{s['no']}"]["image_prompt"], refs, outs))
+            prompt = built[f"scene{s['no']}"]["image_prompt"]
+            if a.revise:
+                if not s.get("revise_from"):
+                    print(f"장면{s['no']}: revise_from 없음, 건너뜀")
+                    continue
+                cap = rules["image"]["max_reference_images"]
+                model = [r for r in refs if r.parent.name == "model"][:2]
+                prod = [r for r in refs if r.parent.name == "product"][:max(0, cap - 1 - len(model))]
+                refs = [job / s["revise_from"]] + model + prod  # 첫 장이 기준 사진
+                prompt = built[f"scene{s['no']}"]["revise_prompt"]
+            jobs_to_run.append((f"장면{s['no']} {s['role']}·{s['place']}" + (" (고치기)" if a.revise else ""), prompt, refs, outs))
 
     total_imgs = sum(len(j[3]) for j in jobs_to_run)
     print(f"모델 {rules['image']['model']} · {rules['image']['size']} · {rules['image']['quality']} · 장면당 {n}안")

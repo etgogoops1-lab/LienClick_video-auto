@@ -48,6 +48,10 @@ def cmd_init(a) -> int:
             "action": "",
             "motion_en": "",
             "background_motion_en": "",
+            "light_en": "",
+            "accessories": "",
+            "accessories_en": "",
+            "background_people": 4,
             "end_frame": False,
             "end_frame_edit_en": "",
             "caption": "",
@@ -135,9 +139,17 @@ def check_plan(plan: dict, job: Path, rules: dict) -> tuple[list[str], list[str]
 
     # 동작: 하나만, 끝 화면 고정은 정해진 동작만
     for s in scenes:
-        for key in ("place_en", "outfit_en", "shot_en", "motion_en", "background_motion_en", "action"):
+        for key in ("place_en", "outfit_en", "shot_en", "motion_en", "background_motion_en", "action", "accessories_en"):
             if not s.get(key):
-                errs.append(f"장면{s['no']} {key}가 비었습니다")
+                errs.append(f"장면{s['no']} {key}가 비었습니다" + (" (액세서리가 없으면 none)" if key == "accessories_en" else ""))
+        bp = s.get("background_people", 4)
+        if not isinstance(bp, int) or not 0 <= bp <= rules["background_people_max"]:
+            errs.append(f"장면{s['no']} background_people는 0~{rules['background_people_max']}명 (지금 {bp})")
+        if s.get("revise_from"):
+            if not (job / s["revise_from"]).is_file():
+                errs.append(f"장면{s['no']} revise_from 파일 없음: {s['revise_from']}")
+            if not s.get("revise_changes_en"):
+                errs.append(f"장면{s['no']} revise_changes_en(기준 이미지에서 바꿀 것)이 비었습니다")
         if s.get("end_frame"):
             if s.get("action") not in rules["video"]["end_image_actions"]:
                 errs.append(f"장면{s['no']} 끝 화면 고정은 {rules['video']['end_image_actions']}에만 씁니다(지금 '{s.get('action')}')")
@@ -178,6 +190,8 @@ def build_prompts(plan: dict, rules: dict) -> dict:
     season = SEASON_EN[plan["season"]]
     built = {}
     for s in plan["scenes"]:
+        has_acc = s.get("accessories_en", "none").strip().lower() not in ("", "none")
+        acc = ph["accessories"].format(accessories=s["accessories_en"]) if has_acc else ""
         img = " ".join([
             ph["person"],
             f"She is wearing the exact {plan['product']['description_en']} from the product reference photos;",
@@ -186,6 +200,10 @@ def build_prompts(plan: dict, rules: dict) -> dict:
             s["shot_en"],
             ph["closeup_frame"] if s.get("closeup") else "",
             ph["logo_space"] if s["role"] == rules["scene_roles"][-1] else "",
+            acc,
+            ph["crowd"].format(n=s.get("background_people", 4)),
+            ph["integration"],
+            s.get("light_en", ""),
             "Vertical 9:16 composition.",
             "The scene continues the same day outing: same weather, same light direction and color tone as the other scenes.",
             ph["style"],
@@ -196,9 +214,23 @@ def build_prompts(plan: dict, rules: dict) -> dict:
             ph["hands"],
             ph["closeup_hands"] if s.get("closeup") else "",
             ph["background"].format(background_motion=s["background_motion_en"]),
+            ph["video_integration"],
+            ph["video_crowd"],
+            ph["video_accessories"] if has_acc else "",
             "Keep her face, the garment shape, pleats, buttons and colors exactly the same throughout.",
         ]).replace("  ", " ").strip()
         entry = {"image_prompt": img, "video_prompt": vid}
+        if s.get("revise_from"):
+            # 확정 이미지를 기준으로 고칠 때: 배경·구도는 두고 바꿀 것만 바꾼다. 인물·상품·조명 규칙은 그대로 붙인다.
+            entry["revise_prompt"] = " ".join([
+                ph["revise"].format(changes=s["revise_changes_en"]),
+                "The other images are references: " + ph["person"],
+                f"She wears the exact {plan['product']['description_en']} from the product reference photos; styled with {s['outfit_en']}.",
+                ph["closeup_frame"] if s.get("closeup") else "",
+                ph["logo_space"] if s["role"] == rules["scene_roles"][-1] else "",
+                acc, ph["crowd"].format(n=s.get("background_people", 4)), ph["integration"], s.get("light_en", ""),
+                ph["style"],
+            ]).replace("  ", " ").strip()
         if s.get("end_frame"):
             entry["end_frame_prompt"] = (
                 "Edit this exact image. Keep the same person, face, pose framing, camera angle, background, light and colors. "
