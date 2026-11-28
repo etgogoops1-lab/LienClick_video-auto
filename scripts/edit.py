@@ -63,8 +63,13 @@ def build_filter(n_clips: int, durs: list[float], caps: list[str], cap_ys: list[
             f"box=1:boxcolor=black@0.28:boxborderw=22:x=(w-text_w)/2:y=h*{cap_ys[i]:.3f}:"
             f"enable='between(t,{t0 + 0.3:.2f},{show_end:.2f})'")
         t0 = t1
-    # 엔딩: 위쪽을 살짝 어둡게 해서 은색 로고·글자가 보이게
-    draws.append(f"drawbox=x=0:y=0:w=iw:h=ih*0.30:color=black@0.30:t=fill:enable='gte(t,{end_start:.2f})'")
+    # 엔딩: 위쪽만 부드럽게 어둡게(위에서 아래로 옅어지는 그라데이션, 0.6초 동안 나타남).
+    # 경계선이 생기는 네모 상자 대신 써서 하늘이 자연스럽게 이어지고 은색 로고·글자가 잘 보인다.
+    end_len = total - end_start + 0.1
+    parts.append(f"color=c=black:s={W}x{H}:r={fps}:d={end_len:.3f},format=rgba,"
+                 f"geq=r='0':g='0':b='0':a='if(lt(Y,H*0.42),190*pow(1-Y/(H*0.42),1.4),0)',"
+                 f"fade=t=in:st=0:d=0.6:alpha=1,setpts=PTS+{end_start:.3f}/TB[grad]")
+    parts.append(f"[base][grad]overlay=eof_action=pass:format=auto[bg]")
     ys = [0.205, 0.245] if logo else [0.09, 0.16, 0.21]
     sizes = [54, 46] if logo else [72, 56, 46]
     for j, (line, y, fs) in enumerate(zip(ending, ys, sizes)):
@@ -75,7 +80,7 @@ def build_filter(n_clips: int, durs: list[float], caps: list[str], cap_ys: list[
             f"drawtext=fontfile='{fontq}':textfile='{esc_path(tf)}':fontsize={fs}:fontcolor=white:"
             f"shadowcolor=black@0.6:shadowx=2:shadowy=2:x=(w-text_w)/2:y=h*{y}:"
             f"alpha='if(lt(t,{st:.2f}),0,min(1,(t-{st:.2f})/0.5))':enable='gte(t,{st:.2f})'")
-    parts.append("[base]" + ",".join(draws) + ("[txt]" if logo else "[vout]"))
+    parts.append("[bg]" + ",".join(draws) + ("[txt]" if logo else "[vout]"))
     if logo:
         li = n_clips + 1  # 입력 순서: 클립들, 음악, 로고
         parts.append(f"[{li}:v]format=rgba,scale=340:-1,fade=t=in:st={end_start + 0.2:.2f}:d=0.6:alpha=1[lg]")
