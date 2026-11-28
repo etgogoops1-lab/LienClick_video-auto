@@ -1,0 +1,76 @@
+{
+  "_설명": "계정 스킬 fashion-ad-video v9의 확정 규칙을 숫자로 옮긴 것. 바뀌면 여기와 docs/설계.md를 함께 고친다.",
+  "_확인일": "2026-11-28",
+
+  "season_default": "봄",
+  "scene_count": 4,
+  "scene_roles": ["걸어오기", "뒤돌아보기", "디테일", "해질녘"],
+
+  "image": {
+    "endpoint": "https://api.openai.com/v1/images/edits",
+    "model": "gpt-image-2.6-sunburst",
+    "size": "1152x2048",
+    "quality": "high",
+    "n_per_scene": 2,
+    "max_reference_images": 6,
+    "price_usd_per_1m_tokens": {
+      "_출처": "OpenAI 2.6 토큰 단가(제3자 정리, 2026-11-28 검색). 공식 요금표로 다시 확인 필요",
+      "text_input": 5.0,
+      "image_input": 8.0,
+      "image_output": 30.0
+    },
+    "estimate_usd_per_image": 0.12,
+    "_estimate_note": "1024x1024 high 약 $0.053의 화소 비례 추정(1152x2048=2.25배). 추정값이며 실제는 응답 usage로 기록"
+  },
+
+  "video": {
+    "model": "kling3_0",
+    "mode": "pro",
+    "duration": 8,
+    "sound": "off",
+    "aspect_ratio": "9:16",
+    "credits_per_clip_pro": 14,
+    "credits_per_clip_4k": 48,
+    "_credits_확인일": "2026-11-28 estimate_video_cost 조회",
+    "allow_4k_if_total_credits_at_most": 100,
+    "end_image_actions": ["단추 풀기", "단추 여미기", "손목 들기"]
+  },
+
+  "edit": {
+    "width": 1080,
+    "height": 1920,
+    "fps": 24,
+    "target_seconds": 32.0,
+    "tolerance_seconds": 0.3,
+    "fade_seconds": 0.25,
+    "music_fade_out_seconds": 1.5,
+    "ending_lines": ["LINE & CLICK", "{product_name}", "지금 만나보세요"],
+    "ending_start_seconds": 4.0,
+    "subtitle_max_chars": 18,
+    "caption_y": 0.66,
+    "logo_zone_top_ratio": 0.30
+  },
+
+  "prompt_phrases": {
+    "person": "The same Korean woman from the model reference photos (keep her exact face, eye shape, nose, lips and hairstyle). She is in her 40s, 165 cm tall with a slim, balanced figure (about 56 kg), natural adult proportions.",
+    "style": "Urban elegance, premium magazine editorial look, natural skin texture, realistic. No text, no logos, no watermark.",
+    "closeup_frame": "Close-up framing: her face and chest are outside the frame.",
+    "logo_space": "Leave the top 30% of the frame as open sky or calm background with nothing important (space for a logo); her head stays below the top 30% of the frame.",
+    "motion_common": "One simple, slow, natural movement. Realistic natural motion. The camera stays almost fixed or moves very slowly.",
+    "hands": "Arms swing naturally at her sides; hands never go into any pocket and never pass through the clothes.",
+    "closeup_hands": "Her hands never cross over the front of the garment.",
+    "background": "The background moves gently and naturally: {background_motion}. Clouds stay almost still, drifting extremely slowly."
+  },
+
+  "banned_words": [
+    "최고", "1위", "일위", "최저가", "완판", "100%", "200%", "넘버원", "No.1",
+    "살 빠지", "살빠지", "날씬해지", "체형 교정", "체형교정", "교정", "치료", "효과 보장", "보장"
+  ],
+
+  "used_places": [
+    {"date": "2026-09-24", "product": "라이트 그레이 트렌치 코트", "places": ["덕수궁 돌담길", "옆모습 거리", "성수동 카페 창가", "광화문 대로"]},
+    {"date": "2026-11-27", "product": "하의1 26PT004", "places": ["벚꽃 가로수길", "벽돌 골목 카페 거리", "튤립 꽃집 앞", "한강 강변 노을"]},
+    {"date": "2026-11-27", "product": "상의1 26JK-004 1차(폐기)", "places": ["개나리 벚꽃 돌담길", "한옥 골목", "꽃병 있는 카페 창가", "강변 노을 벚나무"]},
+    {"date": "2026-11-27", "product": "상의1 26JK-004 최종 v5", "places": ["미술관 앞 목련 광장", "서점 거리", "유리 온실 정원", "호수 나무데크 산책로 노을"]}
+  ]
+}

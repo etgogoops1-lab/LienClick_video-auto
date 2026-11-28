@@ -1,0 +1,113 @@
+#!/usr/bin/env bash
+# 돈이 드는 호출 없이 전체 흐름을 가짜 자료로 시험한다.
+# 사용: bash tests/selftest.sh [작업폴더]   (기본: 임시 폴더, 끝나면 남겨 둔다)
+set -euo pipefail
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+S="$ROOT/scripts"
+J="${1:-$(mktemp -d)/selftest_job}"
+echo "작업 폴더: $J"
+pass() { echo "PASS $*"; }
+fail() { echo "FAIL $*"; exit 1; }
+
+python3 "$S/plan.py" init "$J" --code TEST001 --name "시험 와이드 슬랙스" --hair 중단발 >/dev/null
+
+# 가짜 참고 사진(모델 468장 파일명 규칙) · 상품 사진
+for d in 000 030 180; do
+  ffmpeg -v error -y -f lavfi -i color=c=beige:s=576x1024 -frames:v 1 "$J/refs/model/슬랙스_크림_중단발_${d}도.png"
+done
+for v in 정면 뒷면 원단; do
+  ffmpeg -v error -y -f lavfi -i color=c=navy:s=800x1000 -frames:v 1 "$J/refs/product/${v}.png"
+done
+
+# 1) 규칙 위반을 잡는지: 이전 영상 장소(한강 강변) + 같은 코디 + 금지 표현
+python3 - "$J/plan.json" <<'PY'
+import json, sys
+p = sys.argv[1]; d = json.load(open(p, encoding="utf-8"))
+d["product"]["description_en"] = "navy wide-leg pleated slacks with an elastic back waistband"
+d["product"]["selling_point"] = "핏"
+for s in d["scenes"]:
+    s.update(place="한강 강변", place_en="Han river", outfit="같은 코디", outfit_en="white knit",
+             shot_en="Full-body shot.", model_refs=["슬랙스_크림_중단발_000도.png"],
+             product_refs=["정면.png"], action="걷기", motion_en="She walks.",
+             background_motion_en="leaves sway", caption="배 군살 1위 커버")
+json.dump(d, open(p, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+PY
+if python3 "$S/plan.py" check "$J/plan.json" > "$J/check_bad.txt"; then fail "위반 계획이 통과됨"; fi
+grep -q "이전 영상과 겹칩니다" "$J/check_bad.txt" && grep -q "장소가 달라야" "$J/check_bad.txt" \
+  && grep -q "코디가 달라야" "$J/check_bad.txt" && grep -q "금지 표현" "$J/check_bad.txt" \
+  && pass "plan check가 장소 재사용·같은 장소·같은 코디·금지 표현을 막음" || fail "위반 검출 누락"
+
+# 2) 올바른 계획은 통과
+python3 - "$J/plan.json" <<'PY'
+import json, sys
+p = sys.argv[1]; d = json.load(open(p, encoding="utf-8"))
+rows = [("올림픽공원 장미 정원", "Olympic Park rose garden path", "흰 니트", "an ivory knit top", "walks toward the camera", "걸어오기", "rose leaves sway softly", "몸선을 누르지 않는 와이드 핏"),
+        ("서촌 통인시장 입구", "the entrance street of Tongin market in Seochon", "하늘색 셔츠", "a pale blue shirt", "walks past in profile, then looks back over her shoulder", "뒤돌아보기", "water ripples gently", "걸을 때 더 고급스러운 실루엣"),
+        ("정원 카페 테라스", "garden cafe terrace", "베이지 카디건", "a beige cardigan", "stands still and shifts her weight slightly", "서 있기", "plant shadows flicker softly", "주름이 만드는 깔끔한 라인"),
+        ("남산 둘레길 전망대", "Namsan trail lookout at sunset", "네이비 재킷", "a navy jacket", "turns toward the camera and smiles", "미소", "tree branches sway gently", "봄 나들이 코디 완성")]
+for s, r in zip(d["scenes"], rows):
+    s.update(place=r[0], place_en=r[1], outfit=r[2], outfit_en=r[3], motion_en=f"She {r[4]}.",
+             action=r[5], background_motion_en=r[6], caption=r[7],
+             model_refs=["슬랙스_크림_중단발_000도.png", "슬랙스_크림_중단발_030도.png"],
+             product_refs=["정면.png", "원단.png"] if s["role"] == "디테일" else ["정면.png", "뒷면.png"])
+json.dump(d, open(p, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+PY
+python3 "$S/plan.py" check "$J/plan.json" >/dev/null && pass "올바른 계획 통과, 프롬프트 생성" || fail "올바른 계획이 막힘"
+python3 - "$J/plan.json" <<'PY' || exit 1
+import json, sys
+d = json.load(open(sys.argv[1], encoding="utf-8"))["built"]
+v = d["scene3"]["video_prompt"]; i = d["scene3"]["image_prompt"]
+assert "never go into any pocket" in v and "never cross over the front" in v and "extremely slowly" in v
+assert "outside the frame" in i
+print("PASS 영상 프롬프트에 손·주머니·클로즈업·구름 규칙 포함")
+PY
+
+# 3) 이미지 생성: 승인 없으면 호출하지 않음
+OUT=$(env -u OPENAI_API_KEY python3 "$S/gen_images.py" "$J/plan.json")
+echo "$OUT" | grep -q "합계 8장" && echo "$OUT" | grep -q -- "--approve" && pass "gen_images 기본은 계획만(8장, 호출 없음)" || fail "gen_images 계획 출력"
+if env -u OPENAI_API_KEY python3 "$S/gen_images.py" "$J/plan.json" --approve >/dev/null 2>"$J/key.txt"; then fail "키 없이 승인 실행이 진행됨"; fi
+grep -q "OPENAI_API_KEY를 넣어 주세요" "$J/key.txt" && pass "키 없으면 한 줄 요청 후 멈춤" || fail "키 안내"
+
+# 4) 보드: 가짜 결과 이미지로 후보·확정
+for n in 1 2 3 4; do for k in 1 2; do
+  ffmpeg -v error -y -f lavfi -i "color=c=0x$((n*2))0$((k*3))060:s=1152x2048" -frames:v 1 "$J/images/scene${n}_v${k}.png"
+done; done
+python3 "$S/board.py" "$J" >/dev/null && python3 "$S/board.py" "$J" --pick 1:1,2:2,3:1,4:2 >/dev/null \
+  && [ -f "$J/images/final/scene4.png" ] && [ -f "$J/out/확정_4장면.jpg" ] && pass "보드 후보·확정" || fail "보드"
+
+# 5) Kling 요청값: 4k는 100크레딧 넘으면 pro로
+echo '{"scene1":"m1","scene2":"m2","scene3":"m3","scene4":"m4"}' > "$J/higgsfield_media.json"
+KOUT=$(python3 "$S/kling_requests.py" "$J" --mode 4k --quoted-credits 48)
+echo "$KOUT" | grep -q "pro(풀HD)" && pass "4k 192크레딧 → pro 강제" || fail "4k 규칙"
+python3 - "$J/out/kling_requests.json" <<'PY' || exit 1
+import json, sys
+d = json.load(open(sys.argv[1], encoding="utf-8"))
+r = d["requests"][0]["params"]
+assert (r["model"], r["mode"], r["duration"], r["sound"], r["aspect_ratio"]) == ("kling3_0", "pro", 8, "off", "9:16")
+assert all(len(x["params"]["medias"]) == 1 for x in d["requests"]), "end_image는 끝 장면 동작에만"
+assert d["credits_total_estimate"] == 56
+print("PASS Kling 요청값: kling3_0·pro·8초·무음·9:16, end_image 없음, 56크레딧")
+PY
+
+# 6) 클립 검수 + 32초 편집 (가짜 8초 클립 4개, 시험용 음악)
+for n in 1 2 3 4; do
+  ffmpeg -v error -y -f lavfi -i "testsrc2=s=1080x1920:r=24:d=8" -pix_fmt yuv420p "$J/clips/scene${n}.mp4"
+done
+ffmpeg -v error -y -f lavfi -i "sine=frequency=440:duration=40" -ac 2 "$J/refs/music.m4a"
+ffmpeg -v error -y -f lavfi -i "color=c=white@0.0:s=800x600,format=rgba" -frames:v 1 "$J/refs/logo.png"
+FOUT=$(python3 "$S/frames.py" "$J")
+[ "$(echo "$FOUT" | grep -c "통과")" = 4 ] && pass "클립 4개 기계 검수(8초·1080x1920)" || fail "frames"
+python3 "$S/edit.py" "$J" --music "$J/refs/music.m4a" --logo "$J/refs/logo.png" > "$J/edit.txt" || { cat "$J/edit.txt"; fail "edit"; }
+python3 - "$J/out/편집_보고.json" <<'PY' || exit 1
+import json, sys
+d = json.load(open(sys.argv[1], encoding="utf-8"))
+for name, o in d["outputs"].items():
+    assert all(o["checks"].values()), (name, o)
+    assert abs(o["seconds"] - 32.0) < 0.1, o
+print("PASS 편집 결과 32.0초·1080x1920·소리 있음·전송용 10MB 이하")
+PY
+# 짧은 음악은 거부
+ffmpeg -v error -y -f lavfi -i "sine=frequency=440:duration=20" -ac 2 "$J/refs/short.m4a"
+if python3 "$S/edit.py" "$J" --music "$J/refs/short.m4a" 2>/dev/null; then fail "짧은 음악 통과"; fi
+pass "32초보다 짧은 음악 거부"
+echo "전체 통과"
