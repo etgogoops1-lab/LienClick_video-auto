@@ -19,8 +19,8 @@
       "image_input": 8.0,
       "image_output": 30.0
     },
-    "estimate_usd_per_image": 0.12,
-    "_estimate_note": "1024x1024 high 약 $0.053의 화소 비례 추정(1152x2048=2.25배). 추정값이며 실제는 응답 usage로 기록"
+    "estimate_usd_per_image": 0.08,
+    "_estimate_note": "2026-11-28 실측: 1152x2048 high, 참고 1장, 1장 생성 = 출력 1413토큰, $0.052. 참고 사진 4~6장이면 입력이 늘어 장당 약 $0.06~0.08로 잡는다. 실제는 응답 usage로 기록"
   },
 
   "video": {
